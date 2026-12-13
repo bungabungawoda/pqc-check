@@ -60,6 +60,25 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
+    try {
+      return await handleApi(request, url, ctx);
+    } catch (error) {
+      return json(
+        {
+          error: "internal error",
+          message: error instanceof Error ? error.message : String(error),
+        },
+        500,
+      );
+    }
+  },
+};
+
+async function handleApi(
+  request: Request,
+  url: URL,
+  ctx: ExecutionContext,
+): Promise<Response> {
     if (url.pathname !== "/api/check") {
       return json({ error: "not found" }, 404);
     }
@@ -138,8 +157,7 @@ export default {
 
     ctx.waitUntil(cache.put(cacheKey, response.clone()));
     return response;
-  },
-};
+}
 
 function json(
   body: unknown,
