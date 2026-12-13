@@ -77,8 +77,13 @@ npx wrangler deploy
 部署后：
 
 ```bash
-curl 'https://pqc-check.<your-subdomain>.workers.dev/api/check?host=www.python.org'
+curl 'https://pqc-check.example.workers.dev/api/check?host=www.python.org'
 ```
+
+线上地址：<https://pqc-check.example.workers.dev>
+
+`workers.dev` 默认域名在中国大陆常被 TLS 重置；面向大陆用户时需要换成
+Cloudflare 上的自定义域名。
 
 ## 固定公钥常量
 
