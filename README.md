@@ -1,72 +1,86 @@
 # PQC Check
 
-一个单 Cloudflare Worker 实现的 TLS 1.3 后量子密钥交换检查器。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-它同时提供页面和 API，不需要 Pages、KV、D1、Durable Objects 或外部服务器。
+A TLS 1.3 post-quantum key exchange checker implemented as a single Cloudflare
+Worker.
 
-## 页面
+It serves both a web UI and an API. It does not need Pages, KV, D1, Durable
+Objects, or an external server.
 
-支持 English、简体中文、繁體中文。首次访问按浏览器语言自动选择，右上角可
-手动切换；选择保存在 `localStorage`，选“跟随系统”恢复自动。
+Live demo: <https://pqc-check.youronlinetools.workers.dev>
 
-## 能判断什么
+## Web UI
 
-对目标域名发起 TLS 1.3 握手，提供 `X25519MLKEM768`（0x11EC）和
-`X25519`（0x001D）的 key share，读取 ServerHello 或 HRR 中服务器实际选择的 group。
+Supports English, Simplified Chinese, and Traditional Chinese. The first visit
+follows the browser language. Use the language selector in the top-right to
+override it. The choice is stored in `localStorage`; select "Auto (system)" to
+follow the browser again.
 
-| 探针 | supported_groups | key_share | 作用 |
+## What it detects
+
+The checker starts a TLS 1.3 handshake with the target and offers key shares for
+`X25519MLKEM768` (0x11EC) and `X25519` (0x001D). It then reads the group
+the server actually selects in its ServerHello or HelloRetryRequest (HRR).
+
+| Probe | supported_groups | key_share | Purpose |
 |---|---|---|---|
-| A | PQC, X25519, P-256 | PQC, X25519 | 现代浏览器式请求，谁赢？ |
-| B | X25519, PQC, P-256 | X25519, PQC | 反转顺序，服务器是否跟随客户端？ |
-| C | PQC | PQC | 服务器是否接受 PQC？ |
-| D | PQC, X25519, P-256 | X25519 | PQC 排第一但不预发 share，服务器是否 HRR？ |
-| E | X25519, PQC, P-256 | X25519 | PQC 排最后且不预发 share，服务器是否仍 HRR？ |
+| A | PQC, X25519, P-256 | PQC, X25519 | Browser-like request: which group wins? |
+| B | X25519, PQC, P-256 | X25519, PQC | Reverse order: does the server follow the client? |
+| C | PQC | PQC | Does the server accept PQC? |
+| D | PQC, X25519, P-256 | X25519 | PQC first but no PQC share: does the server use HRR? |
+| E | X25519, PQC, P-256 | X25519 | PQC last and no PQC share: does the server still use HRR? |
 
-P-256 只出现在 `supported_groups` 里，不发送 key share。它让只支持 TLS 1.2
-的站点正常返回 ServerHello，而不是直接发 `handshake_failure`；PQC 判定仍然
-只看 PQC 与 X25519。A/B 都返回 TLS 1.2 时，结果为 `tls13_unsupported`。
+P-256 only appears in `supported_groups`; no P-256 key share is sent. This lets
+TLS 1.2-only servers return a normal ServerHello instead of
+`handshake_failure`. PQC detection still looks only at PQC and X25519. If both A
+and B negotiate TLS 1.2, the verdict is `tls13_unsupported`.
 
-D 与 E 测的是同一件事的两种客户端顺序：客户端只在 `supported_groups` 里声明
-PQC，实际只发 X25519 share。D 把 PQC 排在前面，E 把 PQC 排在最后。只有 D/E
-都返回 `hrr` 且选中 PQC，才能说明服务器是严格优先 PQC，而不是跟着客户端顺序走。
+D and E test the same question with two client orderings. The client advertises
+PQC in `supported_groups` but sends only an X25519 key share. D puts PQC first;
+E puts PQC last. Only when both D and E return `hrr` with PQC selected can we say
+the server strictly prefers PQC rather than following the client order.
 
-结果：
+Verdicts:
 
-| verdict | 含义 |
+| verdict | Meaning |
 |---|---|
-| `pqc_preferred` | A/B 都选 PQC，服务器不依赖客户端顺序 |
-| `pqc_order_dependent` | A 选 PQC，B 选 X25519 |
-| `pqc_supported` | 看到了 PQC，但 A/B 不完整，顺序无法判定 |
-| `pqc_supported_not_preferred` | C 选 PQC，但 A/B 没选 |
-| `classical_only` | 只选经典 group |
-| `tls13_unsupported` | 不支持 TLS 1.3 |
-| `blocked` | 目标在 Cloudflare 网络内，Worker 无法探测 |
-| `probe_failed` | 超时、连接被丢弃或握手失败 |
+| `pqc_preferred` | A and B both select PQC; the server does not depend on client order |
+| `pqc_order_dependent` | A selects PQC, B selects X25519 |
+| `pqc_supported` | PQC was observed, but A/B are incomplete and order is inconclusive |
+| `pqc_supported_not_preferred` | C selects PQC, but A/B do not |
+| `classical_only` | Only classical groups are selected |
+| `tls13_unsupported` | TLS 1.3 is not supported |
+| `blocked` | The target is inside Cloudflare and the Worker cannot probe it |
+| `probe_failed` | Timeout, connection dropped, or handshake failed |
 
-API 额外返回两个布尔字段：
+The API also returns two boolean fields:
 
-| 字段 | 含义 |
+| Field | Meaning |
 |---|---|
-| `strict_pqc_preference` | A/B 都选 PQC，服务器不依赖“先发哪个 share” |
-| `hrr_prefers_pqc` | D/E 都通过 HRR 要求 PQC，即使 PQC 排在最后且没预发 share |
+| `strict_pqc_preference` | A and B both select PQC; the server does not depend on which share is sent first |
+| `hrr_prefers_pqc` | D and E both use HRR to request PQC even when PQC is last and no PQC share was sent |
 
-## 硬限制
+## Hard limits
 
-Cloudflare Workers 的 `connect()` 禁止连接：
+Cloudflare Workers' `connect()` cannot connect to:
 
-- Cloudflare IP 段
+- Cloudflare IP ranges
 - `localhost`
-- 私网 IP
+- Private network IPs
 
-所以 `cloudflare.com`、`example.com` 这类 Cloudflare 前置站点会返回
-`blocked`。这是运行时安全限制，不是免费版配额，也不是“不支持 PQC”。
+As a result, Cloudflare-fronted sites such as `cloudflare.com` and
+`example.com` return `blocked`. This is a runtime safety restriction, not a free
+plan quota and not evidence that the site lacks PQC support.
 
-`wrangler dev` 由 Miniflare 在本地执行，不套用这条 IP 限制，DNS 也走本机；
-本地看到的结果不能代表生产 Worker 的出口行为。
+`wrangler dev` runs under Miniflare locally and does not apply this IP
+restriction; DNS also uses the local resolver. Results from local dev do not
+represent the production Worker's egress behavior.
 
-结果反映的是 CDN 边缘行为，不是源站。不同区域、不同时间可能不同。
+Results reflect CDN edge behavior, not the origin server. They can vary by
+region and over time.
 
-## 部署
+## Deploy
 
 ```bash
 npm install
@@ -76,27 +90,29 @@ npx wrangler dev --remote
 npx wrangler deploy
 ```
 
-`wrangler dev` 可以在本地跑通 `cloudflare:sockets`，但出口是本机网络。
-要验证 Cloudflare 真实出口，用 `wrangler dev --remote` 或直接部署 preview Worker。
+`wrangler dev` can exercise `cloudflare:sockets` locally, but its egress is your
+local network. To test the real Cloudflare egress, use `wrangler dev --remote`
+or deploy a preview Worker.
 
-部署后：
+After deployment:
 
 ```bash
-curl 'https://pqc-check.youronlinetools.workers.dev/api/check?host=www.python.org'
+curl 'https://pqc-check.<your-subdomain>.workers.dev/api/check?host=www.python.org'
 ```
 
-线上地址：<https://pqc-check.youronlinetools.workers.dev>
+Live demo: <https://pqc-check.youronlinetools.workers.dev>
 
-`workers.dev` 默认域名在中国大陆常被 TLS 重置；面向大陆用户时需要换成
-Cloudflare 上的自定义域名。
+The `workers.dev` default domain is often reset by TLS filtering in mainland
+China. For users there, attach a custom domain in Cloudflare.
 
-## 固定公钥常量
+## Fixed public key constants
 
-`src/keys.ts` 里是三个固定公钥：ML-KEM-768 encapsulation key（1184 B）、
-X25519 public key（32 B）和 P-256 public key（65 B）。它们只用于构造 key share；
-探测从不完成握手，也从不解封装，所以不需要私钥。
+`src/keys.ts` contains three fixed public keys: an ML-KEM encapsulation key
+(1184 B), an X25519 public key (32 B), and a P-256 public key (65 B). They are
+used only to construct key shares. The probe never completes a handshake and
+never decapsulates, so no private key is needed.
 
-重新生成：
+Regenerate them with:
 
 ```bash
 openssl genpkey -algorithm ML-KEM-768 -out /tmp/mlkem.pem
@@ -112,33 +128,40 @@ openssl pkey -in /tmp/p256.pem -pubout -outform DER \
   | tail -c 65 | base64 | tr -d '\n'
 ```
 
-生成后可以删除私钥，只保留 base64 公钥。
+After generating them, delete the private keys and keep only the base64 public
+keys.
 
-## 运行时行为
+## Runtime behavior
 
-- 只连接 443，只做 TLS 握手，不发 HTTP 请求。
-- 不校验证书；探测的是 key exchange，不是证书签名算法。
-- 结果用 Cache API 缓存：正常结果 1 小时，`probe_failed` 5 分钟。
-- 限流是单 isolate 内存 Map，每 IP 20 次/分钟；这是尽力而为，不是全局精确限流。
-- 每个请求并行发 5 个探针；D/E 不重试 HRR，避免额外占用连接。
+- Connects only to port 443 and performs only a TLS handshake; no HTTP request is sent.
+- Does not validate certificates. It probes key exchange, not certificate signature algorithms.
+- Caches results with the Cache API: normal results for 1 hour, `probe_failed` for 5 minutes.
+- Rate limiting is a per-isolate in-memory Map: 20 requests per minute per IP. It is best-effort, not globally exact.
+- Runs five probes in parallel per request. D and E do not retry HRR, to avoid extra connections.
 
-## 验收目标
+## Acceptance targets
 
-| 目标 | 预期 |
+Measured in 2026-12; edge behavior can change.
+
+| Target | Expected |
 |---|---|
-| `www.python.org` | 可探测；A 选 `X25519MLKEM768`，B 选 X25519 |
-| `www.microsoft.com` | 可探测；A 选 `X25519MLKEM768`，B 选 X25519 |
-| `github.com` | 可探测；A/B 通常都选 `X25519MLKEM768` |
-| `cloudflare.com` | `blocked`（Cloudflare 自身） |
+| `www.python.org` | Probeable; A selects PQC, B selects X25519 |
+| `www.microsoft.com` | Probeable; A selects PQC, B selects X25519 |
+| `github.com` | Probeable; A/B currently select X25519 (classical only) |
+| `cloudflare.com` | `blocked` (Cloudflare itself) |
 
-## 目录
+## Layout
 
 ```text
-src/index.ts        Worker 路由、缓存、限流、结果组装
-src/probe.ts        connect() + 读写 TLS 记录
-src/tls-wire.ts     ClientHello 构造、ServerHello/HRR 解析
-src/classify.ts     探针结果 -> verdict
-src/host.ts         域名规范化与基础校验
-src/keys.ts         固定 ML-KEM / X25519 / P-256 公钥
-public/             单页 UI
+src/index.ts        Worker routing, cache, rate limiting, response assembly
+src/probe.ts        connect() and TLS record I/O
+src/tls-wire.ts     ClientHello construction, ServerHello/HRR parsing
+src/classify.ts     Probe outcomes -> verdict
+src/host.ts         Hostname normalization and basic validation
+src/keys.ts         Fixed ML-KEM / X25519 / P-256 public keys
+public/             Single-page UI
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
