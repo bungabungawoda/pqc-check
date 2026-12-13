@@ -7,18 +7,23 @@
 ## 能判断什么
 
 对目标域名发起 TLS 1.3 握手，提供 `X25519MLKEM768`（0x11EC）和
-`X25519`（0x001D）的 key share，读取 ServerHello 中服务器实际选择的 group。
+`X25519`（0x001D）的 key share，读取 ServerHello 或 HRR 中服务器实际选择的 group。
 
 | 探针 | supported_groups | key_share | 作用 |
 |---|---|---|---|
 | A | PQC, X25519, P-256 | PQC, X25519 | 现代浏览器式请求，谁赢？ |
 | B | X25519, PQC, P-256 | X25519, PQC | 反转顺序，服务器是否跟随客户端？ |
 | C | PQC | PQC | 服务器是否接受 PQC？ |
-| D | PQC, X25519, P-256 | X25519 | 服务器是否用 HRR 要求 PQC？ |
+| D | PQC, X25519, P-256 | X25519 | PQC 排第一但不预发 share，服务器是否 HRR？ |
+| E | X25519, PQC, P-256 | X25519 | PQC 排最后且不预发 share，服务器是否仍 HRR？ |
 
 P-256 只出现在 `supported_groups` 里，不发送 key share。它让只支持 TLS 1.2
 的站点正常返回 ServerHello，而不是直接发 `handshake_failure`；PQC 判定仍然
 只看 PQC 与 X25519。A/B 都返回 TLS 1.2 时，结果为 `tls13_unsupported`。
+
+D 与 E 测的是同一件事的两种客户端顺序：客户端只在 `supported_groups` 里声明
+PQC，实际只发 X25519 share。D 把 PQC 排在前面，E 把 PQC 排在最后。只有 D/E
+都返回 `hrr` 且选中 PQC，才能说明服务器是严格优先 PQC，而不是跟着客户端顺序走。
 
 结果：
 
@@ -32,6 +37,13 @@ P-256 只出现在 `supported_groups` 里，不发送 key share。它让只支�
 | `tls13_unsupported` | 不支持 TLS 1.3 |
 | `blocked` | 目标在 Cloudflare 网络内，Worker 无法探测 |
 | `probe_failed` | 超时、连接被丢弃或握手失败 |
+
+API 额外返回两个布尔字段：
+
+| 字段 | 含义 |
+|---|---|
+| `strict_pqc_preference` | A/B 都选 PQC，服务器不依赖“先发哪个 share” |
+| `hrr_prefers_pqc` | D/E 都通过 HRR 要求 PQC，即使 PQC 排在最后且没预发 share |
 
 ## 硬限制
 
@@ -98,7 +110,7 @@ openssl pkey -in /tmp/p256.pem -pubout -outform DER \
 - 不校验证书；探测的是 key exchange，不是证书签名算法。
 - 结果用 Cache API 缓存：正常结果 1 小时，`probe_failed` 5 分钟。
 - 限流是单 isolate 内存 Map，每 IP 20 次/分钟；这是尽力而为，不是全局精确限流。
-- 每个请求并行发 4 个探针，注意 Workers 单请求并发连接数限制。
+- 每个请求并行发 5 个探针；D/E 不重试 HRR，避免额外占用连接。
 
 ## 验收目标
 

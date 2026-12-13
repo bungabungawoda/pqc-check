@@ -1,4 +1,10 @@
-import { classify, isPqcGroup, selectedGroup } from "./classify";
+import {
+  classify,
+  hrrPrefersPqc,
+  isPqcGroup,
+  selectedGroup,
+  strictPqcPreference,
+} from "./classify";
 import { PQC_X25519_MLKEM768, SECP256R1, X25519 } from "./constants";
 import { normalizeHost } from "./host";
 import { probe } from "./probe";
@@ -9,7 +15,7 @@ interface Env {
   ASSETS: Fetcher;
 }
 
-const SPECS: Record<"A" | "B" | "C" | "D", ProbeSpec> = {
+const SPECS: Record<"A" | "B" | "C" | "D" | "E", ProbeSpec> = {
   A: {
     name: "A",
     groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
@@ -29,11 +35,18 @@ const SPECS: Record<"A" | "B" | "C" | "D", ProbeSpec> = {
     name: "D",
     groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
     shares: [X25519],
+    retryHrr: false,
+  },
+  E: {
+    name: "E",
+    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
+    shares: [X25519],
+    retryHrr: false,
   },
 };
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-const PROBE_VERSION = "1";
+const PROBE_VERSION = "3";
 
 export default {
   async fetch(
@@ -80,16 +93,17 @@ export default {
     if (cached) return cached;
 
     const started = Date.now();
-    const [A, B, C, D] = await Promise.all([
+    const [A, B, C, D, E] = await Promise.all([
       probe(host, SPECS.A),
       probe(host, SPECS.B),
       probe(host, SPECS.C),
       probe(host, SPECS.D),
+      probe(host, SPECS.E),
     ]);
 
-    const results = { A, B, C, D };
+    const results = { A, B, C, D, E };
     const verdict = classify(results);
-    const outcomes = [A, B, C, D];
+    const outcomes = [A, B, C, D, E];
     const pqcSupported = outcomes.some((outcome) =>
       isPqcGroup(selectedGroup(outcome)),
     );
@@ -103,12 +117,15 @@ export default {
         host,
         verdict,
         pqc_supported: pqcSupported,
+        strict_pqc_preference: strictPqcPreference(results),
+        hrr_prefers_pqc: hrrPrefersPqc(results),
         tls13,
         selected: {
           A: selectedLabel(A),
           B: selectedLabel(B),
           C: selectedLabel(C),
           D: selectedLabel(D),
+          E: selectedLabel(E),
         },
         probes: results,
         checked_at: new Date().toISOString(),
@@ -153,6 +170,12 @@ function allowRequest(ip: string): boolean {
 }
 
 function selectedLabel(outcome: ProbeOutcome): string | null {
+  if (outcome.kind === "hrr") {
+    return outcome.selectedGroup === undefined
+      ? "hrr"
+      : `hrr:${groupName(outcome.selectedGroup)}`;
+  }
+
   const group = selectedGroup(outcome);
   if (group !== undefined) return groupName(group);
 
@@ -161,10 +184,6 @@ function selectedLabel(outcome: ProbeOutcome): string | null {
       return "tls1.2";
     case "alert":
       return `alert:${outcome.alertDescription ?? "?"}`;
-    case "hrr":
-      return outcome.selectedGroup === undefined
-        ? "hrr"
-        : `hrr:${groupName(outcome.selectedGroup)}`;
     case "timeout":
       return "timeout";
     case "blocked":

@@ -204,6 +204,14 @@ table {
   font-size: 14px;
 }
 
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table-wrap table {
+  min-width: 520px;
+}
+
 th,
 td {
   padding: 9px 8px;

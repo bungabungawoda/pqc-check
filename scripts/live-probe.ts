@@ -32,6 +32,13 @@ const specs: Record<string, ProbeSpec> = {
     name: "D",
     groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
     shares: [X25519],
+    retryHrr: false,
+  },
+  E: {
+    name: "E",
+    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
+    shares: [X25519],
+    retryHrr: false,
   },
 };
 

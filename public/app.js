@@ -35,6 +35,7 @@ const PROBE_LABELS = {
   B: "X25519, PQC, P-256",
   C: "仅 PQC",
   D: "PQC, X25519, P-256（share: X25519）",
+  E: "X25519, PQC, P-256（share: X25519）",
 };
 
 form.addEventListener("submit", async (event) => {
@@ -77,24 +78,28 @@ function render(data) {
       <h2>${escapeHtml(data.host)}</h2>
       <dl>
         <div><dt>PQC 支持</dt><dd>${data.pqc_supported ? "是" : "否"}</dd></div>
+        <div><dt>严格 PQC 优先</dt><dd>${data.strict_pqc_preference ? "是" : "否"}</dd></div>
+        <div><dt>缺 PQC share 时 HRR</dt><dd>${data.hrr_prefers_pqc ? "是" : "否"}</dd></div>
         <div><dt>TLS 1.3</dt><dd>${data.tls13 ? "是" : "否"}</dd></div>
         <div><dt>探测耗时</dt><dd>${data.latency_ms} ms</dd></div>
         <div><dt>检查时间</dt><dd>${escapeHtml(data.checked_at)}</dd></div>
       </dl>
       <h3>探针结果</h3>
-      <table>
-        <thead>
-          <tr><th>探针</th><th>发送顺序</th><th>服务器选择</th></tr>
-        </thead>
-        <tbody>${renderProbes(data)}</tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>探针</th><th>发送顺序</th><th>服务器选择</th></tr>
+          </thead>
+          <tbody>${renderProbes(data)}</tbody>
+        </table>
+      </div>
       ${noteFor(data)}
     </div>
   `;
 }
 
 function renderProbes(data) {
-  return ["A", "B", "C", "D"]
+  return ["A", "B", "C", "D", "E"]
     .map((key) => {
       const outcome = data.probes[key];
       return `<tr><td>${key}</td><td>${PROBE_LABELS[key]}</td><td>${escapeHtml(
@@ -137,6 +142,9 @@ function noteFor(data) {
   }
   if (data.verdict === "tls13_unsupported") {
     return `<p class="note">服务器只协商到 TLS 1.2。PQC 密钥交换依赖 TLS 1.3，因此这里判为不支持 PQC。</p>`;
+  }
+  if (data.hrr_prefers_pqc) {
+    return `<p class="note">客户端只发了 X25519 share、且 PQC 在 supported_groups 里排最后，服务器仍通过 HRR 要求 PQC。这说明它是严格的服务器优先，而不是跟随客户端顺序。</p>`;
   }
   return "";
 }

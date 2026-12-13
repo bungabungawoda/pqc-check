@@ -158,6 +158,24 @@ describe("buildClientHello", () => {
       { group: SECP256R1, length: 65 },
     ]);
   });
+
+  it("builds a PQC-last probe with only an X25519 share", () => {
+    const extensions = parseClientHello(
+      buildClientHello(
+        "example.com",
+        spec([X25519, PQC_X25519_MLKEM768, SECP256R1], [X25519]),
+      ),
+    );
+
+    expect(parseGroups(extensions.get(10)!)).toEqual([
+      X25519,
+      PQC_X25519_MLKEM768,
+      SECP256R1,
+    ]);
+    expect(parseKeyShare(extensions.get(51)!)).toEqual([
+      { group: X25519, length: 32 },
+    ]);
+  });
 });
 
 function u8(value: number): Uint8Array {

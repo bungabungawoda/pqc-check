@@ -2,6 +2,7 @@ export interface ProbeSpec {
   name: string;
   groups: number[];
   shares: number[];
+  retryHrr?: boolean;
 }
 
 export type ProbeKind =

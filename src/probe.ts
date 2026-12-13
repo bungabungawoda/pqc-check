@@ -1,5 +1,4 @@
 import { connect } from "cloudflare:sockets";
-import { PQC_X25519_MLKEM768, X25519 } from "./constants";
 import { buildClientHello, hasShareFor, parseTlsRecords } from "./tls-wire";
 import type { ProbeOutcome, ProbeSpec } from "./types";
 
@@ -10,6 +9,7 @@ export async function probe(
   const first = await probeOnce(host, spec);
 
   if (
+    spec.retryHrr !== false &&
     first.kind === "hrr" &&
     first.selectedGroup !== undefined &&
     hasShareFor(first.selectedGroup)
@@ -137,7 +137,3 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
-export const PROBE_GROUPS = {
-  pqc: PQC_X25519_MLKEM768,
-  x25519: X25519,
-} as const;
