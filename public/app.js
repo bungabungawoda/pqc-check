@@ -336,9 +336,26 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch(
       `/api/check?host=${encodeURIComponent(host)}`,
     );
-    const data = await response.json();
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      const snippet = text
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 160);
+      throw new Error(
+        `HTTP ${response.status}${snippet ? `: ${snippet}` : ""}`,
+      );
+    }
     if (!response.ok) {
-      throw new Error(data.error || `HTTP ${response.status}`);
+      throw new Error(
+        data.error
+          ? `${data.error}${data.message ? `: ${data.message}` : ""}`
+          : `HTTP ${response.status}`,
+      );
     }
     lastData = data;
     render(data);
