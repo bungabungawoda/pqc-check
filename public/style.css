@@ -334,10 +334,10 @@ footer p {
   outline-offset: 3px;
 }
 
-.source-link svg {
+.source-link img {
+  display: block;
   width: 24px;
   height: 24px;
-  fill: currentColor;
 }
 
 .visually-hidden {
