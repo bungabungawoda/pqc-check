@@ -302,6 +302,19 @@ footer p {
   margin: 6px 0;
 }
 
+.source-link {
+  margin-top: 12px;
+}
+
+.source-link a {
+  color: var(--fg);
+  text-underline-offset: 3px;
+}
+
+.source-link a:hover {
+  color: var(--muted);
+}
+
 @media (max-width: 520px) {
   main {
     padding-top: 36px;

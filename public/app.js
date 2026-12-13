@@ -36,6 +36,7 @@ const I18N = {
       "Only the TLS handshake is performed; no HTTP request is sent. Results reflect CDN edge behavior, not the origin server.",
     footer_cloudflare:
       'Outbound TCP from a Cloudflare Worker cannot connect to Cloudflare IP ranges, so sites such as <code>cloudflare.com</code>, <code>example.com</code>, and <code>github.com</code> show “blocked”. This does not mean they lack PQC support.',
+    footer_github: "View source on GitHub",
     verdict_pqc_preferred: "PQC enabled (server-preferred)",
     verdict_pqc_order_dependent: "PQC enabled (client order dependent)",
     verdict_pqc_supported: "PQC supported, order inconclusive",
@@ -96,6 +97,7 @@ const I18N = {
       "只做 TLS 握手，不发 HTTP 请求；结果是 CDN 边缘的行为，不是源站。",
     footer_cloudflare:
       'Cloudflare Worker 的出站 TCP 不能连接 Cloudflare IP 段，因此 <code>cloudflare.com</code>、<code>example.com</code>、<code>github.com</code> 这类站点会显示“无法探测”，这不代表它们不支持 PQC。',
+    footer_github: "在 GitHub 上查看源码",
     verdict_pqc_preferred: "PQC 已启用（服务器优先）",
     verdict_pqc_order_dependent: "PQC 已启用（取决于客户端顺序）",
     verdict_pqc_supported: "支持 PQC，但顺序无法判定",
@@ -156,6 +158,7 @@ const I18N = {
       "只做 TLS 握手，不發 HTTP 請求；結果是 CDN 邊緣的行為，不是來源站。",
     footer_cloudflare:
       'Cloudflare Worker 的出站 TCP 不能連線 Cloudflare IP 段，因此 <code>cloudflare.com</code>、<code>example.com</code>、<code>github.com</code> 這類網站會顯示「無法偵測」，這不代表它們不支援 PQC。',
+    footer_github: "在 GitHub 上檢視原始碼",
     verdict_pqc_preferred: "PQC 已啟用（伺服器優先）",
     verdict_pqc_order_dependent: "PQC 已啟用（取決於客戶端順序）",
     verdict_pqc_supported: "支援 PQC，但順序無法判定",
