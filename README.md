@@ -4,6 +4,11 @@
 
 它同时提供页面和 API，不需要 Pages、KV、D1、Durable Objects 或外部服务器。
 
+## 页面
+
+支持 English、简体中文、繁體中文。首次访问按浏览器语言自动选择，右上角可
+手动切换；选择保存在 `localStorage`，选“跟随系统”恢复自动。
+
 ## 能判断什么
 
 对目标域名发起 TLS 1.3 握手，提供 `X25519MLKEM768`（0x11EC）和
@@ -77,10 +82,10 @@ npx wrangler deploy
 部署后：
 
 ```bash
-curl 'https://pqc-check.example.workers.dev/api/check?host=www.python.org'
+curl 'https://pqc-check.youronlinetools.workers.dev/api/check?host=www.python.org'
 ```
 
-线上地址：<https://pqc-check.example.workers.dev>
+线上地址：<https://pqc-check.youronlinetools.workers.dev>
 
 `workers.dev` 默认域名在中国大陆常被 TLS 重置；面向大陆用户时需要换成
 Cloudflare 上的自定义域名。
