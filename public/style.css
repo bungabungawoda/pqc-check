@@ -58,6 +58,14 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .eyebrow {
@@ -72,7 +80,7 @@ header {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 .lang-label {
@@ -303,17 +311,13 @@ footer p {
 }
 
 .source-link {
-  margin-top: 12px;
-}
-
-.source-link a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   border: 1px solid #333;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #1b1b1b;
   color: #d0d0d0;
   text-decoration: none;
@@ -323,21 +327,21 @@ footer p {
     transform 150ms ease;
 }
 
-.source-link a:hover {
+.source-link:hover {
   background: #2a2a2a;
   color: #fff;
   transform: translateY(-1px);
 }
 
-.source-link a:focus-visible {
+.source-link:focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: 3px;
 }
 
 .source-link img {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .visually-hidden {
@@ -355,6 +359,15 @@ footer p {
 @media (max-width: 520px) {
   main {
     padding-top: 36px;
+  }
+
+  .header-top {
+    align-items: flex-start;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .row {
