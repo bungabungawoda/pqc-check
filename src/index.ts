@@ -87,7 +87,7 @@ export default {
 
     const cache = caches.default;
     const cacheKey = new Request(
-      `https://pqc-check.internal/api/check?host=${encodeURIComponent(host)}&v=${PROBE_VERSION}`,
+      `https://pqc-check.example/api/check?host=${encodeURIComponent(host)}&v=${PROBE_VERSION}`,
     );
     const cached = await cache.match(cacheKey);
     if (cached) return cached;
