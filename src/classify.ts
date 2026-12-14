@@ -29,18 +29,16 @@ export function isPqcGroup(group: number | undefined): boolean {
   return group === PQC_X25519_MLKEM768 || group === SECP256R1_MLKEM768;
 }
 
+function bothSelectPqc(a: ProbeOutcome, b: ProbeOutcome): boolean {
+  return isPqcGroup(selectedGroup(a)) && isPqcGroup(selectedGroup(b));
+}
+
 export function strictPqcPreference(results: ProbeSet): boolean {
-  return (
-    isPqcGroup(selectedGroup(results.A)) &&
-    isPqcGroup(selectedGroup(results.B))
-  );
+  return bothSelectPqc(results.A, results.B);
 }
 
 export function hrrPrefersPqc(results: ProbeSet): boolean {
-  return (
-    isPqcGroup(selectedGroup(results.D)) &&
-    isPqcGroup(selectedGroup(results.E))
-  );
+  return bothSelectPqc(results.D, results.E);
 }
 
 export function classify(results: ProbeSet): Verdict {

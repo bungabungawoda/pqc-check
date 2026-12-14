@@ -5,45 +5,20 @@ import {
   selectedGroup,
   strictPqcPreference,
 } from "./classify";
-import { PQC_X25519_MLKEM768, SECP256R1, X25519 } from "./constants";
+import {
+  MAX_CUSTOM_HELLO_BYTES,
+  parseCustomSpec,
+  toProbeSpec,
+} from "./custom";
 import { normalizeHost } from "./host";
-import { probe } from "./probe";
-import { groupName } from "./tls-wire";
-import type { ProbeOutcome, ProbeSpec } from "./types";
+import { probe, probeOnce } from "./probe";
+import { STANDARD_SPECS as SPECS } from "./specs";
+import { buildClientHello, groupName, hasShareFor } from "./tls-wire";
+import type { ProbeOutcome } from "./types";
 
 interface Env {
   ASSETS: Fetcher;
 }
-
-const SPECS: Record<"A" | "B" | "C" | "D" | "E", ProbeSpec> = {
-  A: {
-    name: "A",
-    groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
-    shares: [PQC_X25519_MLKEM768, X25519],
-  },
-  B: {
-    name: "B",
-    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
-    shares: [X25519, PQC_X25519_MLKEM768],
-  },
-  C: {
-    name: "C",
-    groups: [PQC_X25519_MLKEM768],
-    shares: [PQC_X25519_MLKEM768],
-  },
-  D: {
-    name: "D",
-    groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
-    shares: [X25519],
-    retryHrr: false,
-  },
-  E: {
-    name: "E",
-    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
-    shares: [X25519],
-    retryHrr: false,
-  },
-};
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const PROBE_VERSION = "3";
@@ -104,6 +79,13 @@ async function handleApi(
       );
     }
 
+    if (
+      url.searchParams.get("groups") !== null ||
+      url.searchParams.get("mode") === "custom"
+    ) {
+      return handleCustomCheck(url, host, ctx);
+    }
+
     const cache = caches.default;
     const cacheKey = new Request(
       `https://pqc-check.example/api/check?host=${encodeURIComponent(host)}&v=${PROBE_VERSION}`,
@@ -134,6 +116,7 @@ async function handleApi(
     const response = json(
       {
         host,
+        mode: "standard",
         verdict,
         pqc_supported: pqcSupported,
         strict_pqc_preference: strictPqcPreference(results),
@@ -157,6 +140,89 @@ async function handleApi(
 
     ctx.waitUntil(cache.put(cacheKey, response.clone()));
     return response;
+}
+
+async function handleCustomCheck(
+  url: URL,
+  host: string,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const parsed = parseCustomSpec(
+    url.searchParams.get("groups"),
+    url.searchParams.get("shares"),
+  );
+  if (parsed.error || !parsed.spec) {
+    return json({ error: parsed.error ?? "invalid custom spec" }, 400);
+  }
+
+  const spec = toProbeSpec(parsed.spec);
+  const helloBytes = buildClientHello(host, spec).length;
+  if (helloBytes > MAX_CUSTOM_HELLO_BYTES) {
+    return json(
+      {
+        error: `ClientHello would be ${helloBytes} bytes; limit is ${MAX_CUSTOM_HELLO_BYTES}`,
+      },
+      400,
+    );
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(
+    `https://pqc-check.example/api/check?host=${encodeURIComponent(host)}` +
+      `&mode=custom&groups=${spec.groups.join(",")}&shares=${spec.shares.join(",")}` +
+      `&v=${PROBE_VERSION}`,
+  );
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const started = Date.now();
+  const first = await probeOnce(host, spec);
+
+  let retry: ProbeOutcome | null = null;
+  if (
+    first.kind === "hrr" &&
+    first.selectedGroup !== undefined &&
+    spec.groups.includes(first.selectedGroup) &&
+    hasShareFor(first.selectedGroup)
+  ) {
+    retry = await probeOnce(host, {
+      name: "custom-hrr",
+      groups: spec.groups,
+      shares: [first.selectedGroup],
+    });
+  }
+
+  const ttl =
+    isTransientOutcome(first) && (!retry || isTransientOutcome(retry))
+      ? 300
+      : 3600;
+  const response = json(
+    {
+      host,
+      mode: "custom",
+      groups: spec.groups,
+      shares: spec.shares,
+      hello_bytes: helloBytes,
+      first,
+      retry,
+      checked_at: new Date().toISOString(),
+      latency_ms: Date.now() - started,
+      probe_version: PROBE_VERSION,
+    },
+    200,
+    { "Cache-Control": `public, max-age=${ttl}` },
+  );
+
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+}
+
+function isTransientOutcome(outcome: ProbeOutcome): boolean {
+  return (
+    outcome.kind === "error" ||
+    outcome.kind === "timeout" ||
+    outcome.kind === "closed"
+  );
 }
 
 function json(

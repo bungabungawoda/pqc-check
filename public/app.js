@@ -2,8 +2,12 @@ const form = document.querySelector("#check-form");
 const input = document.querySelector("#host");
 const statusEl = document.querySelector("#status");
 const resultEl = document.querySelector("#result");
-const submitButton = form.querySelector("button");
+const submitButton = form.querySelector('button[type="submit"]');
 const langSelect = document.querySelector("#lang");
+const groupRowsEl = document.querySelector("#group-rows");
+const advancedStatusEl = document.querySelector("#advanced-status");
+const customCheckButton = document.querySelector("#custom-check");
+const advancedResetButton = document.querySelector("#advanced-reset");
 
 const STORAGE_KEY = "pqc-check-lang";
 const SUPPORTED_LANGUAGES = [
@@ -31,6 +35,31 @@ const LOCALE_TAGS = {
   ko: "ko-KR",
 };
 
+const GROUP_OPTIONS = [
+  { id: 0x11ec, name: "X25519MLKEM768", size: 1216, key: true },
+  { id: 0x11eb, name: "SecP256r1MLKEM768", size: 1249, key: false },
+  { id: 0x11e9, name: "SecP256r1MLKEM512", size: 865, key: false },
+  { id: 0x11ea, name: "MLKEM512X25519", size: 832, key: false },
+  { id: 0x11ed, name: "SecP384r1MLKEM1024", size: 1665, key: false },
+  { id: 0x11ee, name: "curveSM2MLKEM768", size: 1249, key: false },
+  { id: 0x11ef, name: "MLKEM1024X448", size: 1624, key: false },
+  { id: 0x0200, name: "MLKEM512", size: 800, key: false },
+  { id: 0x0201, name: "MLKEM768", size: 1184, key: false },
+  { id: 0x0202, name: "MLKEM1024", size: 1568, key: false },
+  { id: 0x001d, name: "X25519", size: 32, key: true },
+  { id: 0x0017, name: "secp256r1", size: 65, key: true },
+  { id: 0x0018, name: "secp384r1", size: 97, key: false },
+  { id: 0x0019, name: "secp521r1", size: 133, key: false },
+  { id: 0x001e, name: "X448", size: 56, key: false },
+  { id: 0x0100, name: "ffdhe2048", size: 256, key: false },
+];
+
+const DEFAULT_GROUPS = [0x11ec, 0x001d, 0x0017];
+const DEFAULT_SHARES = [0x11ec, 0x001d];
+const MAX_GROUPS = 8;
+const MAX_SHARES = 4;
+const MAX_HELLO_BYTES = 8192;
+
 const I18N = {
   en: {
     page_title: "PQC Check — Post-Quantum Key Exchange Test",
@@ -40,6 +69,36 @@ const I18N = {
     label_host: "Website hostname",
     placeholder_host: "example.com",
     button_check: "Check",
+    advanced_title: "Advanced",
+    advanced_help:
+      "Choose supported_groups in priority order and which groups pre-send a key share. The main Check button still runs the standard A-E probes.",
+    th_supported: "Supported",
+    th_group: "Group",
+    th_share: "Key share",
+    th_priority: "Priority",
+    th_size: "Share size",
+    drag_handle: "Drag to reorder",
+    button_reset: "Reset",
+    button_custom_check: "Run custom probe",
+    advanced_status:
+      "Groups {groups}/{maxGroups} · Shares {shares}/{maxShares} · ≈ {bytes}/{maxBytes} B",
+    advanced_need_group: "Select at least one group.",
+    advanced_limit_groups: "At most {max} groups.",
+    advanced_limit_shares: "At most {max} key shares.",
+    advanced_limit_size:
+      "ClientHello would be about {bytes} B; limit is {max} B.",
+    advanced_no_key: "advertise only",
+    custom_title: "Custom probe",
+    field_groups: "Supported groups",
+    field_shares: "Key shares",
+    field_first: "First response",
+    field_retry: "After retry",
+    field_hello_bytes: "ClientHello size",
+    none: "—",
+    custom_note:
+      "The first response is the raw result. If it is HRR, the retry sends a fresh ClientHello with only the requested group; it does not echo HRR cookies.",
+    custom_hrr_note:
+      "The server requested {group} via HRR, so that group was not in key_share.",
     status_checking: "Checking…",
     status_failed: "Failed: {message}",
     how_title: "How it works",
@@ -102,6 +161,36 @@ const I18N = {
     label_host: "网站域名",
     placeholder_host: "example.com",
     button_check: "检查",
+    advanced_title: "高级",
+    advanced_help:
+      "自定义 supported_groups 顺序，以及哪些 group 预发 key share。主按钮仍运行标准 A~E 检查。",
+    th_supported: "支持",
+    th_group: "Group",
+    th_share: "Key share",
+    th_priority: "优先级",
+    th_size: "Share 大小",
+    drag_handle: "拖动调整顺序",
+    button_reset: "重置",
+    button_custom_check: "运行自定义探测",
+    advanced_status:
+      "Groups {groups}/{maxGroups} · Shares {shares}/{maxShares} · ≈ {bytes}/{maxBytes} B",
+    advanced_need_group: "至少选择一个 group。",
+    advanced_limit_groups: "最多选择 {max} 个 group。",
+    advanced_limit_shares: "最多选择 {max} 个 key share。",
+    advanced_limit_size:
+      "ClientHello 约 {bytes} B，超过上限 {max} B。",
+    advanced_no_key: "仅声明",
+    custom_title: "自定义探测",
+    field_groups: "支持的 group",
+    field_shares: "Key share",
+    field_first: "首次响应",
+    field_retry: "重试后",
+    field_hello_bytes: "ClientHello 大小",
+    none: "—",
+    custom_note:
+      "首次响应是原始结果。如果是 HRR，重试会只带服务器要求的 group 重新发一个 ClientHello；不会回显 HRR 的 cookie。",
+    custom_hrr_note:
+      "服务器通过 HRR 要求 {group}，说明该 group 不在 key_share 里。",
     status_checking: "探测中…",
     status_failed: "失败：{message}",
     how_title: "它怎么判断",
@@ -163,6 +252,36 @@ const I18N = {
     label_host: "網站網域",
     placeholder_host: "example.com",
     button_check: "檢查",
+    advanced_title: "進階",
+    advanced_help:
+      "自訂 supported_groups 順序，以及哪些 group 預先送出 key share。主按鈕仍執行標準 A~E 檢查。",
+    th_supported: "支援",
+    th_group: "Group",
+    th_share: "Key share",
+    th_priority: "優先級",
+    th_size: "Share 大小",
+    drag_handle: "拖動調整順序",
+    button_reset: "重設",
+    button_custom_check: "執行自訂偵測",
+    advanced_status:
+      "Groups {groups}/{maxGroups} · Shares {shares}/{maxShares} · ≈ {bytes}/{maxBytes} B",
+    advanced_need_group: "至少選擇一個 group。",
+    advanced_limit_groups: "最多選擇 {max} 個 group。",
+    advanced_limit_shares: "最多選擇 {max} 個 key share。",
+    advanced_limit_size:
+      "ClientHello 約 {bytes} B，超過上限 {max} B。",
+    advanced_no_key: "僅宣告",
+    custom_title: "自訂偵測",
+    field_groups: "支援的 group",
+    field_shares: "Key share",
+    field_first: "首次回應",
+    field_retry: "重試後",
+    field_hello_bytes: "ClientHello 大小",
+    none: "—",
+    custom_note:
+      "首次回應是原始結果。如果是 HRR，重試會只帶伺服器要求的 group 重新送出 ClientHello；不會回顯 HRR 的 cookie。",
+    custom_hrr_note:
+      "伺服器透過 HRR 要求 {group}，表示該 group 不在 key_share 裡。",
     status_checking: "偵測中…",
     status_failed: "失敗：{message}",
     how_title: "它怎麼判斷",
@@ -690,6 +809,8 @@ const VERDICTS = {
 let currentLang = "en";
 let lastData = null;
 let lastStatus = null;
+let checking = false;
+let draggingRow = null;
 
 function normalizeLanguage(tag) {
   const value = String(tag || "").toLowerCase();
@@ -783,10 +904,194 @@ function applyLanguage(choice) {
     .forEach((element) => {
       element.placeholder = t(element.dataset.i18nPlaceholder);
     });
+  document.querySelectorAll(".no-key").forEach((element) => {
+    element.textContent = t("advanced_no_key");
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((element) => {
+    element.title = t(element.dataset.i18nTitle);
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+    element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
+  });
 
   if (langSelect.value !== choice) langSelect.value = choice;
   if (lastStatus) setStatus(lastStatus.key, lastStatus.vars);
   if (lastData) render(lastData);
+  updateAdvancedStatus();
+}
+
+function toHexGroup(id) {
+  return id.toString(16).padStart(4, "0");
+}
+
+function buildGroupRows() {
+  groupRowsEl.innerHTML = GROUP_OPTIONS.map((group) => {
+    const enabled = DEFAULT_GROUPS.includes(group.id);
+    const shared = DEFAULT_SHARES.includes(group.id);
+    return `
+      <tr data-group="${group.id}">
+        <td><input type="checkbox" class="group-enabled" ${enabled ? "checked" : ""}></td>
+        <td><code>0x${toHexGroup(group.id)}</code> ${escapeHtml(group.name)}</td>
+        <td>
+          <input type="checkbox" class="group-share" ${shared ? "checked" : ""} ${group.key ? "" : "disabled"}>
+          ${group.key ? "" : `<span class="no-key">${escapeHtml(t("advanced_no_key"))}</span>`}
+        </td>
+        <td>
+          <span
+            class="drag-handle"
+            draggable="true"
+            data-drag-handle
+            title="${escapeHtml(t("drag_handle"))}"
+            aria-label="${escapeHtml(t("drag_handle"))}"
+            data-i18n-title="drag_handle"
+            data-i18n-aria-label="drag_handle"
+          >⋮⋮</span>
+        </td>
+        <td>${group.size} B</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function getCustomSpec() {
+  const rows = Array.from(groupRowsEl.querySelectorAll("tr"));
+  const groups = rows
+    .filter((row) => row.querySelector(".group-enabled").checked)
+    .map((row) => Number(row.dataset.group));
+  const shares = rows
+    .filter((row) => row.querySelector(".group-share").checked)
+    .map((row) => Number(row.dataset.group));
+  return { groups, shares };
+}
+
+function estimateClientHelloSize(host, groups, shares) {
+  const shareBytes = shares.reduce((total, id) => {
+    const option = GROUP_OPTIONS.find((group) => group.id === id);
+    return total + 4 + (option ? option.size : 0);
+  }, 0);
+  return 350 + host.length + groups.length * 2 + shareBytes;
+}
+
+function validateAdvanced(spec) {
+  if (spec.groups.length === 0) return t("advanced_need_group");
+  if (spec.groups.length > MAX_GROUPS) {
+    return t("advanced_limit_groups", { max: MAX_GROUPS });
+  }
+  if (spec.shares.length > MAX_SHARES) {
+    return t("advanced_limit_shares", { max: MAX_SHARES });
+  }
+
+  const bytes = estimateClientHelloSize(
+    input.value.trim(),
+    spec.groups,
+    spec.shares,
+  );
+  if (bytes > MAX_HELLO_BYTES) {
+    return t("advanced_limit_size", { bytes, max: MAX_HELLO_BYTES });
+  }
+  return null;
+}
+
+function updateAdvancedStatus() {
+  const spec = getCustomSpec();
+  const bytes = estimateClientHelloSize(
+    input.value.trim(),
+    spec.groups,
+    spec.shares,
+  );
+  const error = validateAdvanced(spec);
+  advancedStatusEl.textContent = error
+    ? error
+    : t("advanced_status", {
+        groups: spec.groups.length,
+        maxGroups: MAX_GROUPS,
+        shares: spec.shares.length,
+        maxShares: MAX_SHARES,
+        bytes,
+        maxBytes: MAX_HELLO_BYTES,
+      });
+  advancedStatusEl.classList.toggle("error", Boolean(error));
+  customCheckButton.disabled = checking || Boolean(error);
+}
+
+function handleGroupChange(event) {
+  const row = event.target.closest("tr");
+  if (!row) return;
+
+  const enabled = row.querySelector(".group-enabled");
+  const share = row.querySelector(".group-share");
+
+  if (event.target === enabled) {
+    if (enabled.checked) {
+      if (getCustomSpec().groups.length > MAX_GROUPS) {
+        enabled.checked = false;
+        setStatus("status_failed", {
+          message: t("advanced_limit_groups", { max: MAX_GROUPS }),
+        });
+      }
+    } else {
+      share.checked = false;
+    }
+  }
+
+  if (event.target === share && share.checked) {
+    if (!enabled.checked) {
+      share.checked = false;
+    } else if (getCustomSpec().shares.length > MAX_SHARES) {
+      share.checked = false;
+      setStatus("status_failed", {
+        message: t("advanced_limit_shares", { max: MAX_SHARES }),
+      });
+    }
+  }
+
+  updateAdvancedStatus();
+}
+
+function handleDragStart(event) {
+  const handle = event.target.closest("[data-drag-handle]");
+  if (!handle) return;
+
+  const row = handle.closest("tr");
+  if (!row) return;
+
+  draggingRow = row;
+  row.classList.add("dragging");
+
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", row.dataset.group);
+    event.dataTransfer.setDragImage(row, 12, 12);
+  }
+}
+
+function handleDragOver(event) {
+  if (!draggingRow) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+
+  const target = event.target.closest("tr");
+  if (!target || target === draggingRow) return;
+
+  const rect = target.getBoundingClientRect();
+  const after = event.clientY > rect.top + rect.height / 2;
+  groupRowsEl.insertBefore(
+    draggingRow,
+    after ? target.nextSibling : target,
+  );
+}
+
+function handleDrop(event) {
+  if (!draggingRow) return;
+  event.preventDefault();
+}
+
+function handleDragEnd() {
+  if (draggingRow) {
+    draggingRow.classList.remove("dragging");
+    draggingRow = null;
+  }
+  updateAdvancedStatus();
 }
 
 langSelect.addEventListener("change", () => {
@@ -795,21 +1100,56 @@ langSelect.addEventListener("change", () => {
   applyLanguage(choice);
 });
 
-form.addEventListener("submit", async (event) => {
+form.addEventListener("submit", (event) => {
   event.preventDefault();
+  runCheck();
+});
+
+customCheckButton.addEventListener("click", () => runCheck({ custom: true }));
+
+advancedResetButton.addEventListener("click", () => {
+  buildGroupRows();
+  updateAdvancedStatus();
+});
+
+input.addEventListener("input", updateAdvancedStatus);
+groupRowsEl.addEventListener("change", handleGroupChange);
+groupRowsEl.addEventListener("dragstart", handleDragStart);
+groupRowsEl.addEventListener("dragover", handleDragOver);
+groupRowsEl.addEventListener("drop", handleDrop);
+groupRowsEl.addEventListener("dragend", handleDragEnd);
+
+async function runCheck({ custom = false } = {}) {
 
   const host = input.value.trim();
   if (!host) return;
 
+  let spec = null;
+  if (custom) {
+    spec = getCustomSpec();
+    const error = validateAdvanced(spec);
+    if (error) {
+      setStatus("status_failed", { message: error });
+      return;
+    }
+  }
+
+  checking = true;
   submitButton.disabled = true;
+  customCheckButton.disabled = true;
   lastData = null;
   resultEl.hidden = true;
   setStatus("status_checking");
 
   try {
-    const response = await fetch(
-      `/api/check?host=${encodeURIComponent(host)}`,
-    );
+    let query = `/api/check?host=${encodeURIComponent(host)}`;
+    if (custom && spec) {
+      query +=
+        `&mode=custom&groups=${spec.groups.map((id) => `0x${toHexGroup(id)}`).join(",")}` +
+        `&shares=${spec.shares.map((id) => `0x${toHexGroup(id)}`).join(",")}`;
+    }
+
+    const response = await fetch(query);
     const text = await response.text();
     let data;
     try {
@@ -837,11 +1177,18 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     setStatus("status_failed", { message: error.message });
   } finally {
+    checking = false;
     submitButton.disabled = false;
+    updateAdvancedStatus();
   }
-});
+}
 
 function render(data) {
+  if (data.mode === "custom") {
+    renderCustom(data);
+    return;
+  }
+
   const verdict = VERDICTS[data.verdict] ?? {
     label: data.verdict,
     tone: "muted",
@@ -875,6 +1222,53 @@ function render(data) {
   `;
 }
 
+function renderCustom(data) {
+  const groups = data.groups.map(groupLabel).join(", ");
+  const shares = data.shares.length
+    ? data.shares.map(groupLabel).join(", ")
+    : t("none");
+  const first = describe(data.first);
+  const retry = data.retry ? describe(data.retry) : t("none");
+  const note = customNote(data);
+
+  resultEl.hidden = false;
+  resultEl.innerHTML = `
+    <div class="card">
+      <span class="badge muted">${t("custom_title")}</span>
+      <h2>${escapeHtml(data.host)}</h2>
+      <dl>
+        <div><dt>${t("field_groups")}</dt><dd>${escapeHtml(groups)}</dd></div>
+        <div><dt>${t("field_shares")}</dt><dd>${escapeHtml(shares)}</dd></div>
+        <div><dt>${t("field_first")}</dt><dd>${escapeHtml(first)}</dd></div>
+        <div><dt>${t("field_retry")}</dt><dd>${escapeHtml(retry)}</dd></div>
+        <div><dt>${t("field_hello_bytes")}</dt><dd>${data.hello_bytes ?? "—"} B</dd></div>
+        <div><dt>${t("field_latency")}</dt><dd>${data.latency_ms} ms</dd></div>
+        <div><dt>${t("field_checked")}</dt><dd>${escapeHtml(formatTime(data.checked_at))}</dd></div>
+      </dl>
+      ${note ? `<p class="note">${note}</p>` : ""}
+      <p class="note">${t("custom_note")}</p>
+    </div>
+  `;
+}
+
+function customNote(data) {
+  if (data.first?.kind === "blocked") return t("note_blocked");
+  if (data.first?.kind === "tls12") return t("note_tls13");
+  if (data.first?.kind === "hrr") {
+    return t("custom_hrr_note", {
+      group: groupLabel(data.first.selectedGroup),
+    });
+  }
+  if (
+    data.first?.kind === "timeout" ||
+    data.first?.kind === "closed" ||
+    data.first?.kind === "error"
+  ) {
+    return t("note_probe_failed");
+  }
+  return "";
+}
+
 function renderProbes(data) {
   return ["A", "B", "C", "D", "E"]
     .map((key) => {
@@ -901,13 +1295,14 @@ function describe(outcome) {
   return outcome.message || t("outcome_error");
 }
 
+const GROUP_NAMES = new Map(
+  GROUP_OPTIONS.map((group) => [group.id, group.name]),
+);
+
 function groupLabel(group) {
-  if (group === 0x11ec) return "X25519MLKEM768";
-  if (group === 0x11eb) return "SecP256r1MLKEM768";
-  if (group === 0x001d) return "X25519";
-  if (group === 0x0017) return "secp256r1";
   if (group === undefined || group === null) return t("unknown");
-  return `0x${Number(group).toString(16)}`;
+  const id = Number(group);
+  return GROUP_NAMES.get(id) ?? `0x${id.toString(16)}`;
 }
 
 function noteFor(data) {
@@ -946,4 +1341,5 @@ function escapeHtml(value) {
   );
 }
 
+buildGroupRows();
 applyLanguage(readStoredChoice());

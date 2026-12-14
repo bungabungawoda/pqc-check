@@ -1,48 +1,17 @@
 import net from "node:net";
 import { lookup } from "node:dns/promises";
-import { PQC_X25519_MLKEM768, SECP256R1, X25519 } from "../src/constants";
+import { STANDARD_SPECS } from "../src/specs";
 import { buildClientHello, parseTlsRecords } from "../src/tls-wire";
-import type { ProbeSpec } from "../src/types";
 
 const host = process.argv[2];
 const mode = process.argv[3] ?? "A";
 
 if (!host) {
-  console.error("usage: bun run scripts/live-probe.ts <host> [A|B|C|D]");
+  console.error("usage: bun run scripts/live-probe.ts <host> [A|B|C|D|E]");
   process.exit(2);
 }
 
-const specs: Record<string, ProbeSpec> = {
-  A: {
-    name: "A",
-    groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
-    shares: [PQC_X25519_MLKEM768, X25519],
-  },
-  B: {
-    name: "B",
-    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
-    shares: [X25519, PQC_X25519_MLKEM768],
-  },
-  C: {
-    name: "C",
-    groups: [PQC_X25519_MLKEM768],
-    shares: [PQC_X25519_MLKEM768],
-  },
-  D: {
-    name: "D",
-    groups: [PQC_X25519_MLKEM768, X25519, SECP256R1],
-    shares: [X25519],
-    retryHrr: false,
-  },
-  E: {
-    name: "E",
-    groups: [X25519, PQC_X25519_MLKEM768, SECP256R1],
-    shares: [X25519],
-    retryHrr: false,
-  },
-};
-
-const spec = specs[mode];
+const spec = STANDARD_SPECS[mode as keyof typeof STANDARD_SPECS];
 if (!spec) {
   console.error(`unknown mode: ${mode}`);
   process.exit(2);

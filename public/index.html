@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-i18n="page_title">PQC Check</title>
-    <link rel="stylesheet" href="/style.css?v=7" />
+    <link rel="stylesheet" href="/style.css?v=8" />
   </head>
   <body>
     <main>
@@ -63,6 +63,47 @@
           />
           <button type="submit" data-i18n="button_check">检查</button>
         </div>
+
+        <details id="advanced" class="advanced">
+          <summary data-i18n="advanced_title">Advanced</summary>
+          <p class="advanced-help" data-i18n="advanced_help">
+            Choose supported_groups in priority order and which groups pre-send
+            a key share. The main Check button still runs the standard A-E
+            probes.
+          </p>
+          <div class="table-wrap">
+            <table class="group-table">
+              <thead>
+                <tr>
+                  <th data-i18n="th_supported">Supported</th>
+                  <th data-i18n="th_group">Group</th>
+                  <th data-i18n="th_share">Key share</th>
+                  <th data-i18n="th_priority">Priority</th>
+                  <th data-i18n="th_size">Share size</th>
+                </tr>
+              </thead>
+              <tbody id="group-rows"></tbody>
+            </table>
+          </div>
+          <p id="advanced-status" class="advanced-status" role="status"></p>
+          <div class="advanced-actions">
+            <button
+              type="button"
+              id="advanced-reset"
+              class="secondary"
+              data-i18n="button_reset"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              id="custom-check"
+              data-i18n="button_custom_check"
+            >
+              Run custom probe
+            </button>
+          </div>
+        </details>
       </form>
 
       <p id="status" class="status" role="status"></p>
@@ -96,6 +137,6 @@
         </p>
       </footer>
     </main>
-    <script src="/app.js?v=4" type="module"></script>
+    <script src="/app.js?v=5" type="module"></script>
   </body>
 </html>

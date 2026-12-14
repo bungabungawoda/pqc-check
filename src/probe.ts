@@ -1,5 +1,10 @@
 import { connect } from "cloudflare:sockets";
-import { buildClientHello, hasShareFor, parseTlsRecords } from "./tls-wire";
+import {
+  buildClientHello,
+  concat,
+  hasShareFor,
+  parseTlsRecords,
+} from "./tls-wire";
 import type { ProbeOutcome, ProbeSpec } from "./types";
 
 export async function probe(
@@ -104,7 +109,7 @@ async function readServerHello(
       return { kind: "closed", message: "socket closed before ServerHello" };
     }
 
-    buffer = concatBytes(buffer, value);
+    buffer = concat(buffer, value);
     const parsed = parseTlsRecords(buffer);
     if (parsed.outcome) return parsed.outcome;
     buffer = parsed.rest;
@@ -128,12 +133,5 @@ function withTimeout<T>(
   return Promise.race([promise, timeout]).finally(() => {
     if (timer !== undefined) clearTimeout(timer);
   });
-}
-
-function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a, 0);
-  out.set(b, a.length);
-  return out;
 }
 
